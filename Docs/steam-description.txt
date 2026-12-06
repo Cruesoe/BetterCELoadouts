@@ -20,3 +20,6 @@ Another mod that replaces Combat Extended's Manage loadouts window would clash w
 
 [h2]Credits[/h2]
 Thanks to the [b]Combat Extended team[/b] for the loadout system this builds on.
+
+[h2]Discord[/h2]
+Questions, bug reports and suggestions are welcome on [url=https://discord.gg/3Sfwq5C7np]Discord[/url].
