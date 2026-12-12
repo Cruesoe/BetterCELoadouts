@@ -18,6 +18,8 @@
   <BetterCELoadouts_AssignedPawns>Colonists using it ({0}): {1}</BetterCELoadouts_AssignedPawns>
   <BetterCELoadouts_NoAssignedPawns>No colonists use it</BetterCELoadouts_NoAssignedPawns>
   <BetterCELoadouts_DoesNotFit>{0} for {1}</BetterCELoadouts_DoesNotFit>
+  <BetterCELoadouts_SearchHint>Search loadouts</BetterCELoadouts_SearchHint>
+  <BetterCELoadouts_CorePart>Better CE Loadouts: loadout list</BetterCELoadouts_CorePart>
   <BetterCELoadouts_RowHint>Double-click to rename. Right-click to add a sub-loadout or assign colonists.</BetterCELoadouts_RowHint>
   <BetterCELoadouts_NewChild>New sub-loadout</BetterCELoadouts_NewChild>
   <BetterCELoadouts_Rename>Rename</BetterCELoadouts_Rename>

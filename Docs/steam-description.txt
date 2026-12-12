@@ -1,6 +1,6 @@
 [b]Makes Combat Extended's loadout screen easier to use: every loadout in one list, with sub-loadouts tucked under their parents.[/b]
 
-Combat Extended's loadout system is powerful, but managing it means picking from menus and hunting through an alphabetical item list. This adds a loadout list down the left of the same window, keeping Combat Extended's look and layout.
+Combat Extended's loadout system is powerful, but managing it means picking from menus and hunting through an alphabetical item list. This adds a loadout list down the left of the same window, keeping Combat Extended's look and layout. With [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3832843406]UI Rethemed - Core[/url] active, the list and its menus take on the look of the UI Rethemed mods.
 
 [h2]Features[/h2]
 [list]
@@ -16,6 +16,7 @@ Combat Extended's loadout system is powerful, but managing it means picking from
 [*]When adding items, the ones your colony has are listed first, then everything else, still greyed out. Ammo that fits the weapons in the loadout, including ones it inherits, goes above both. Each group stays in alphabetical order.
 [*]Each item in the loadout shows how many your colony has on the map, in storage or carried by colonists, in red when there aren't enough for one colonist.
 [*]The Compare button checks a loadout fits a colonist. Pick one and the Mass and Bulk bars measure against their carrying capacity, less what their worn apparel weighs and takes up, instead of the median colonist's. The menu shows whether the loadout fits each colonist, too heavy or too bulky, with the colonists using it listed first.
+[*]With UI Rethemed - Core, the colors for a loadout that doesn't fit and for an item the colony is short of can be changed in its theme settings.
 [*]A weapon's tooltip shows its damage per second and whether it is one-handed or two-handed. Ranged weapons assume every shot hits and leave out reloads, using the first ammo type Combat Extended lists for them.
 [/list]
 
@@ -24,7 +25,7 @@ Needs Combat Extended. Safe to add to an existing save, and safe to remove: your
 Another mod that replaces Combat Extended's Manage loadouts window would clash with this one.
 
 [h2]Credits[/h2]
-Thanks to the [b]Combat Extended team[/b] for the loadout system this builds on.
+Thanks to the [b]Combat Extended team[/b] for the loadout system this builds on, and to [b]Lazy Friday Studio[/b] for UI Rethemed and permission to build on it.
 
 [h2]Discord[/h2]
 Questions, bug reports and suggestions are welcome on [url=https://discord.gg/3Sfwq5C7np]Discord[/url].

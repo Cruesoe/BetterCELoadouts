@@ -68,13 +68,10 @@ namespace BetterCELoadouts
             }
 
             bool active = loadout != null;
-            Text.Anchor = TextAnchor.MiddleLeft;
-            if (Widgets.ButtonText(rect, buttonLabel, true, true, active) && loadout != null)
+            if (Skin.Current.CompareButton(rect, buttonLabel, active ? compareTip : selectTip, active) && loadout != null)
             {
-                Find.WindowStack.Add(new FloatMenu(Options(loadout)));
+                Skin.Current.Menu(buttonLabel, "scales", false, Options(loadout), LoadoutNavigator.Belongs(dialog));
             }
-            Text.Anchor = TextAnchor.UpperLeft;
-            TooltipHandler.TipRegion(rect, active ? compareTip : selectTip);
         }
 
         public static void Apply()
@@ -117,21 +114,30 @@ namespace BetterCELoadouts
             }
         }
 
-        private static List<FloatMenuOption> Options(object loadout)
+        private static List<MenuEntry> Options(object loadout)
         {
             float weight = (float)WeightProperty!.GetValue(loadout)!;
             float bulk = (float)BulkProperty!.GetValue(loadout)!;
-            List<FloatMenuOption> options = new() { new FloatMenuOption("BetterCELoadouts_MedianColonist".Translate().CapitalizeFirst(), () => Choose(null)) };
+            List<MenuEntry> entries = new() { new MenuEntry { Label = "BetterCELoadouts_MedianColonist".Translate().CapitalizeFirst(), Action = () => Choose(null), On = pawn == null } };
 
             List<Pawn> colonists = PawnsFinder.AllMaps_FreeColonists.ToList();
             foreach (Pawn colonist in colonists.OrderBy(p => CeLoadouts.LoadoutOf(p) == loadout ? 0 : 1).ThenBy(p => p.LabelShortCap))
             {
                 (float freeWeight, float freeBulk, _, _) = Capacities(colonist);
-                string fit = Problem(weight, bulk, freeWeight, freeBulk) ?? "BetterCELoadouts_Fits".Translate();
+                string? problem = Problem(weight, bulk, freeWeight, freeBulk);
                 Pawn chosen = colonist;
-                options.Add(new FloatMenuOption("BetterCELoadouts_CompareOption".Translate(colonist.LabelShortCap, fit), () => Choose(chosen)));
+                entries.Add(new MenuEntry
+                {
+                    Label = colonist.LabelShortCap,
+                    Value = problem ?? "BetterCELoadouts_Fits".Translate(),
+                    ValueWarns = problem != null,
+                    Action = () => Choose(chosen),
+                    Pawn = colonist,
+                    On = colonist == pawn,
+                    Section = 1,
+                });
             }
-            return options;
+            return entries;
         }
 
         private static string? Problem(float weight, float bulk, float freeWeight, float freeBulk)

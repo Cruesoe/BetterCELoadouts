@@ -81,7 +81,7 @@ namespace BetterCELoadouts
             TextAnchor anchor = Text.Anchor;
             Color color = GUI.color;
             Text.Anchor = TextAnchor.MiddleRight;
-            GUI.color = color * (stock!.Total(slot) < CeLoadouts.SlotCount(slot) ? ColorLibrary.RedReadable : Color.grey);
+            GUI.color = color * (stock!.Total(slot) < CeLoadouts.SlotCount(slot) ? Skin.Current.Short : Color.grey);
             Widgets.Label(stockRect, count);
             GUI.color = color;
             Text.Anchor = anchor;

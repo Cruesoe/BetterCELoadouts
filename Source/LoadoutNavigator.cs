@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using RimWorld;
@@ -8,7 +9,6 @@ using Verse.Sound;
 namespace BetterCELoadouts
 {
     // Dropping a loadout on another makes it a child; on the header or empty space, top-level.
-    [StaticConstructorOnStartup]
     internal static partial class LoadoutNavigator
     {
         public const float Width = 220f;
@@ -22,15 +22,6 @@ namespace BetterCELoadouts
         private const float ToggleSize = 18f;
         private const float DragThreshold = 6f;
         private const float DeleteSize = 16f;
-        private const float IconSize = 20f;
-        private const float SearchHeight = 24f;
-
-        private static readonly Texture2D DarkBackground = SolidColorMaterials.NewSolidColorTexture(0f, 0f, 0f, .2f);
-        private static readonly Texture2D NewIcon = ContentFinder<Texture2D>.Get("UI/BetterCELoadouts_New");
-        private static readonly Texture2D CopyIcon = ContentFinder<Texture2D>.Get("UI/BetterCELoadouts_Copy");
-        private static readonly Texture2D LoadIcon = ContentFinder<Texture2D>.Get("UI/BetterCELoadouts_Load");
-        private static readonly Texture2D SaveIcon = ContentFinder<Texture2D>.Get("UI/BetterCELoadouts_Save");
-        private static readonly Color GhostBackground = new(0f, 0f, 0f, .6f);
 
         // Collapsed parents, held weakly so loadouts from earlier games are let go.
         private static readonly ConditionalWeakTable<object, object> Collapsed = new();
@@ -44,6 +35,11 @@ namespace BetterCELoadouts
         private static bool dragging;
         private static float ghostWidth;
         private static readonly QuickSearchWidget Search = new();
+
+        // Set for each frame's draw, so the skin runs it without a new delegate.
+        private static Rect drawRect;
+        private static object? drawDialog;
+        private static readonly Action DrawFrame = DrawCurrent;
 
         // Fixed text, translated when a window opens.
         private static string headerText = "";
@@ -60,6 +56,26 @@ namespace BetterCELoadouts
 
         public static void Draw(Rect rect, object dialog)
         {
+            drawRect = rect;
+            drawDialog = dialog;
+            try
+            {
+                if (!Skin.Current.Run(Skin.ListPart, DrawFrame))
+                {
+                    Skin.FallBack(null);
+                }
+            }
+            finally
+            {
+                drawDialog = null;
+            }
+        }
+
+        private static void DrawCurrent()
+        {
+            Rect rect = drawRect;
+            object dialog = drawDialog!;
+            Skin skin = Skin.Current;
             Text.Font = GameFont.Small;
             Event e = Event.current;
             if (lastDialog == null || !lastDialog.TryGetTarget(out object? last) || last != dialog)
@@ -76,34 +92,31 @@ namespace BetterCELoadouts
             object? current = CeLoadouts.Current(dialog);
             RefreshRows(current, canManage);
 
-            Rect headerRect = new(rect.x, rect.y, rect.width, HeaderHeight);
-            Rect controlsRect = new(rect.x, rect.yMax - HeaderHeight, rect.width, HeaderHeight);
-            float listBottom = canManage ? controlsRect.y - Margin : rect.yMax;
+            bool clearingParent = dragging && pressed != null && CeLoadouts.Parent(pressed) != null;
+            Rect body = skin.Panel(rect, clearingParent ? dropText : headerText, clearingParent, out Rect headerRect);
+            Rect controlsRect = new(body.x, body.yMax - HeaderHeight, body.width, HeaderHeight);
+            float listBottom = canManage ? controlsRect.y - Margin : body.yMax;
             if (PawnComparison.Available)
             {
-                Rect compareRect = new(rect.x, listBottom - HeaderHeight, rect.width, HeaderHeight);
+                Rect compareRect = new(body.x, listBottom - HeaderHeight, body.width, HeaderHeight);
                 PawnComparison.DrawButton(compareRect, dialog, current);
                 listBottom = compareRect.y - Margin;
             }
-            Rect searchRect = new(rect.x, headerRect.yMax + Margin, rect.width, SearchHeight);
-            Search.OnGUI(searchRect, MarkDirty);
-            Rect listRect = new(rect.x, searchRect.yMax + Margin, rect.width, listBottom - searchRect.yMax - Margin);
+            Rect searchRect = new(body.x, body.y, body.width, skin.SearchHeight);
+            skin.Search(searchRect, Search, MarkDirty);
+            Rect listRect = new(body.x, searchRect.yMax + Margin, body.width, listBottom - searchRect.yMax - Margin);
             if (canManage)
             {
                 DrawControls(controlsRect, dialog, current != null);
             }
             bool canReparent = CeLoadouts.CanReparent;
-            bool clearingParent = dragging && pressed != null && CeLoadouts.Parent(pressed) != null;
-            DrawHeader(headerRect, clearingParent);
 
             if (Rows.Count == 0)
             {
                 renaming = null;
                 if (!anyLoadouts)
                 {
-                    GUI.color = Color.grey;
-                    Widgets.Label(listRect, noLoadoutsText);
-                    GUI.color = Color.white;
+                    skin.Empty(listRect, noLoadoutsText);
                 }
                 return;
             }
@@ -111,13 +124,7 @@ namespace BetterCELoadouts
 
             bool overHeader = Mouse.IsOver(headerRect);
             bool overList = Mouse.IsOver(listRect);
-            Rect viewRect = new(0f, 0f, listRect.width, Rows.Count * RowHeight);
-            if (viewRect.height > listRect.height)
-            {
-                viewRect.width -= 16f;
-            }
-
-            Widgets.BeginScrollView(listRect, ref scrollPosition, viewRect);
+            Rect viewRect = skin.BeginList(listRect, ref scrollPosition, Rows.Count * RowHeight);
             renameDrawn = false;
             object? hovered = null;
             int hoveredIndex = Mathf.FloorToInt(e.mousePosition.y / RowHeight);
@@ -129,7 +136,7 @@ namespace BetterCELoadouts
 
             for (int i = 0; i < Rows.Count; i++)
             {
-                DrawRow(new Rect(0f, i * RowHeight, viewRect.width, RowHeight), Rows[i], i, dialog, current, target, canManage);
+                DrawRow(skin, new Rect(0f, i * RowHeight, viewRect.width, RowHeight), Rows[i], i, dialog, current, target, canManage);
             }
 
             if (pressed != null && canReparent && !dragging && e.type == EventType.MouseDrag && (e.mousePosition - pressPosition).magnitude > DragThreshold)
@@ -137,7 +144,7 @@ namespace BetterCELoadouts
                 dragging = true;
                 ghostWidth = Text.CalcSize(pressedLabel).x + Margin * 2;
             }
-            Widgets.EndScrollView();
+            skin.EndList();
             if (!renameDrawn && e.type == EventType.Repaint)
             {
                 renaming = null;
@@ -160,9 +167,10 @@ namespace BetterCELoadouts
 
             if (dragging && pressed != null)
             {
-                DrawGhost();
+                Vector2 mouse = e.mousePosition;
+                skin.Ghost(new Rect(mouse.x + 12f, mouse.y - RowHeight / 2f, ghostWidth, RowHeight), pressedLabel);
             }
-            Widgets.DrawLineVertical(rect.xMax + Gap / 2f, listRect.y, listRect.height);
+            skin.Divider(rect, listRect);
         }
 
         private static void StartWindow(object dialog)
@@ -191,32 +199,33 @@ namespace BetterCELoadouts
 
         private static void DrawControls(Rect row, object dialog, bool hasLoadout)
         {
+            Skin skin = Skin.Current;
             float width = (row.width - Margin * 3) / 4f;
             Rect newRect = new(row.x, row.y, width, row.height);
             Rect copyRect = new(newRect.xMax + Margin, row.y, width, row.height);
             Rect loadRect = new(copyRect.xMax + Margin, row.y, width, row.height);
             Rect saveRect = new(loadRect.xMax + Margin, row.y, width, row.height);
 
-            if (IconButton(newRect, NewIcon, newTip, true) && CeLoadouts.New() is object created)
+            if (skin.ListButton(newRect, ListAction.New, newTip, true) && CeLoadouts.New() is object created)
             {
                 CeLoadouts.Select(dialog, created);
             }
-            if (IconButton(copyRect, CopyIcon, hasLoadout ? copyTip : selectToCopyTip, hasLoadout))
+            if (skin.ListButton(copyRect, ListAction.Copy, hasLoadout ? copyTip : selectToCopyTip, hasLoadout))
             {
                 TopBar.CopyRequested = true;
             }
 
             // With sets, Load and Save open a menu, so they need no tooltip of their own.
             bool sets = LoadoutSets.Available;
-            if (IconButton(loadRect, LoadIcon, sets ? null : ceLoadTip, true))
+            if (skin.ListButton(loadRect, ListAction.Load, sets ? null : ceLoadTip, true))
             {
                 if (sets)
                 {
-                    Find.WindowStack.Add(new FloatMenu(new List<FloatMenuOption>
+                    skin.Menu(ceLoadTip, "folder-open", false, new List<MenuEntry>
                     {
-                        new("BetterCELoadouts_LoadOne".Translate(), () => TopBar.LoadRequested = true),
-                        new("BetterCELoadouts_LoadAll".Translate(), LoadoutSets.LoadAll),
-                    }));
+                        new() { Label = "BetterCELoadouts_LoadOne".Translate(), Action = () => TopBar.LoadRequested = true },
+                        new() { Label = "BetterCELoadouts_LoadAll".Translate(), Action = LoadoutSets.LoadAll },
+                    }, Belongs(dialog));
                 }
                 else
                 {
@@ -227,20 +236,20 @@ namespace BetterCELoadouts
             // With sets, Save is available whenever there's a loadout in the list; saving just the selected one needs a selection.
             bool canSave = sets ? anyLoadouts : hasLoadout;
             string? saveTip = !canSave ? nothingToSaveTip : sets ? null : ceSaveTip;
-            if (IconButton(saveRect, SaveIcon, saveTip, canSave))
+            if (skin.ListButton(saveRect, ListAction.Save, saveTip, canSave))
             {
                 if (sets)
                 {
-                    FloatMenuOption saveOne = new("BetterCELoadouts_SaveOne".Translate(), hasLoadout ? () => TopBar.SaveRequested = true : null);
-                    if (!hasLoadout)
+                    skin.Menu(ceSaveTip, "floppy-disk", false, new List<MenuEntry>
                     {
-                        saveOne.tooltip = new TipSignal("BetterCELoadouts_SelectToSave".Translate());
-                    }
-                    Find.WindowStack.Add(new FloatMenu(new List<FloatMenuOption>
-                    {
-                        saveOne,
-                        new("BetterCELoadouts_SaveAll".Translate(), LoadoutSets.SaveAll),
-                    }));
+                        new()
+                        {
+                            Label = "BetterCELoadouts_SaveOne".Translate(),
+                            Action = hasLoadout ? () => TopBar.SaveRequested = true : null,
+                            Tip = hasLoadout ? null : "BetterCELoadouts_SelectToSave".Translate().ToString(),
+                        },
+                        new() { Label = "BetterCELoadouts_SaveAll".Translate(), Action = LoadoutSets.SaveAll },
+                    }, Belongs(dialog));
                 }
                 else
                 {
@@ -249,64 +258,21 @@ namespace BetterCELoadouts
             }
         }
 
-        private static bool IconButton(Rect rect, Texture2D icon, string? tooltip, bool active)
+        // Menus opened from the window close with it.
+        public static Func<bool> Belongs(object dialog)
         {
-            bool clicked = Widgets.ButtonText(rect, "", true, true, active);
-            Rect iconRect = new(rect.center.x - IconSize / 2f, rect.center.y - IconSize / 2f, IconSize, IconSize);
-            GUI.color = active ? Color.white : Color.grey;
-            GUI.DrawTexture(iconRect, icon);
-            GUI.color = Color.white;
-            if (tooltip != null)
-            {
-                TooltipHandler.TipRegion(rect, tooltip);
-            }
-            return clicked;
+            Window window = (Window)dialog;
+            return () => Find.WindowStack.IsOpen(window);
         }
 
-        private static void DrawHeader(Rect rect, bool clearingParent)
+        private static void DrawRow(Skin skin, Rect row, Row entry, int index, object dialog, object? current, object? target, bool canManage)
         {
-            Text.Anchor = TextAnchor.MiddleLeft;
-            if (clearingParent)
-            {
-                if (Mouse.IsOver(rect))
-                {
-                    Widgets.DrawHighlight(rect);
-                }
-                GUI.color = Color.grey;
-                Widgets.Label(rect, dropText);
-                GUI.color = Color.white;
-            }
-            else
-            {
-                Widgets.Label(rect, headerText);
-            }
-            Text.Anchor = TextAnchor.UpperLeft;
-        }
-
-        private static void DrawRow(Rect row, Row entry, int index, object dialog, object? current, object? target, bool canManage)
-        {
-            if (index % 2 == 0)
-            {
-                GUI.DrawTexture(row, DarkBackground);
-            }
-            if (entry.Loadout == current)
-            {
-                Widgets.DrawHighlightSelected(row);
-            }
-            if (entry.Loadout == target)
-            {
-                Widgets.DrawBox(row);
-            }
-            Widgets.DrawHighlightIfMouseover(row);
+            skin.Row(row, index, entry.Loadout == current, entry.Loadout == target);
 
             Rect deleteRect = new(row.x + Margin, row.y + (row.height - DeleteSize) / 2f, DeleteSize, DeleteSize);
-            if (entry.Deletable && Widgets.ButtonImage(deleteRect, TexButton.Delete))
+            if (entry.Deletable && skin.DeleteButton(deleteRect, deleteTip))
             {
                 ConfirmDelete(dialog, entry.Loadout);
-            }
-            if (entry.Deletable && Mouse.IsOver(deleteRect))
-            {
-                TooltipHandler.TipRegion(deleteRect, deleteTip);
             }
 
             float x = row.x + Margin + (canManage ? DeleteSize + Margin : 0f) + entry.Depth * Indent;
@@ -314,42 +280,34 @@ namespace BetterCELoadouts
             if (entry.HasChildren)
             {
                 bool collapsed = IsCollapsed(entry.Loadout);
-                if (Widgets.ButtonImage(toggleRect, collapsed ? TexButton.Reveal : TexButton.Collapse))
+                if (skin.FoldButton(toggleRect, collapsed))
                 {
                     SetCollapsed(entry.Loadout, !collapsed);
                 }
             }
             x += ToggleSize + Margin;
 
-            Rect countRect = new(row.xMax - 30f - Margin, row.y, 30f, row.height);
+            float countWidth = skin.CountWidth;
+            Rect countRect = new(row.xMax - countWidth - Margin, row.y, countWidth, row.height);
             Rect labelRect = new(x, row.y, countRect.x - x - Margin, row.height);
 
-            Text.Anchor = TextAnchor.MiddleLeft;
             if (entry.Loadout == renaming)
             {
-                DrawRenameField(labelRect, dialog);
+                DrawRenameField(skin, labelRect, dialog);
             }
             else
             {
-                Text.WordWrap = false;
-                GUI.color = entry.TooBig ? ColorLibrary.RedReadable : Color.white;
-                Widgets.Label(labelRect, entry.Label.Truncate(labelRect.width, TruncateCache));
-                GUI.color = Color.white;
-                Text.WordWrap = true;
+                skin.Name(labelRect, entry.Label, entry.TooBig, TruncateCache);
             }
             if (entry.Pawns.Length > 0)
             {
-                Text.Anchor = TextAnchor.MiddleRight;
-                GUI.color = Color.grey;
-                Widgets.Label(countRect, entry.Pawns);
-                GUI.color = Color.white;
+                skin.Count(countRect, entry.Pawns);
             }
-            Text.Anchor = TextAnchor.UpperLeft;
 
             Event e = Event.current;
             if (pressed == null && Mouse.IsOver(row))
             {
-                TooltipHandler.TipRegion(row, entry.Tooltip);
+                skin.RowTip(row, entry.Label, entry.TipBody, entry.Tooltip);
             }
             if (e.type == EventType.MouseDown && e.button == 1 && Mouse.IsOver(row))
             {
@@ -376,7 +334,7 @@ namespace BetterCELoadouts
         // CE's delete moves the loadout's colonists to the default loadout.
         private static void ConfirmDelete(object dialog, object loadout)
         {
-            Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation("BetterCELoadouts_ConfirmDelete".Translate(CeLoadouts.Label(loadout)), () =>
+            Skin.Current.Confirm("BetterCELoadouts_ConfirmDelete".Translate(CeLoadouts.Label(loadout)), () =>
             {
                 if (CeLoadouts.Current(dialog) == loadout)
                 {
@@ -392,7 +350,7 @@ namespace BetterCELoadouts
                 }
                 CeLoadouts.Remove(loadout);
                 dirty = true;
-            }, true));
+            });
         }
 
         private static void Drop(object loadout, object? target, bool toTopLevel)
@@ -409,16 +367,6 @@ namespace BetterCELoadouts
                 SoundDefOf.Tick_High.PlayOneShotOnCamera();
             }
             dirty = true;
-        }
-
-        private static void DrawGhost()
-        {
-            Vector2 mouse = Event.current.mousePosition;
-            Rect rect = new(mouse.x + 12f, mouse.y - RowHeight / 2f, ghostWidth, RowHeight);
-            Widgets.DrawBoxSolid(rect, GhostBackground);
-            Text.Anchor = TextAnchor.MiddleCenter;
-            Widgets.Label(rect, pressedLabel);
-            Text.Anchor = TextAnchor.UpperLeft;
         }
 
         private static bool IsCollapsed(object loadout) => Collapsed.TryGetValue(loadout, out _);

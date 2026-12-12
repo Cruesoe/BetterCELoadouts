@@ -16,9 +16,10 @@ namespace BetterCELoadouts
             public readonly bool Deletable;
             public readonly bool TooBig;
             public readonly string Pawns;
+            public readonly string TipBody;
             public readonly string Tooltip;
 
-            public Row(object loadout, string label, int depth, bool hasChildren, bool deletable, bool tooBig, string pawns, string tooltip)
+            public Row(object loadout, string label, int depth, bool hasChildren, bool deletable, bool tooBig, string pawns, string tipBody)
             {
                 Loadout = loadout;
                 Label = label;
@@ -27,7 +28,8 @@ namespace BetterCELoadouts
                 Deletable = deletable;
                 TooBig = tooBig;
                 Pawns = pawns;
-                Tooltip = tooltip;
+                TipBody = tipBody;
+                Tooltip = label + "\n" + tipBody;
             }
         }
 
@@ -132,7 +134,7 @@ namespace BetterCELoadouts
             string? warning = PawnComparison.Available ? PawnComparison.FitWarning(loadout) : null;
             int userCount = users?.Count ?? 0;
             Rows.Add(new Row(loadout, label, depth, kids != null, canManage && CeLoadouts.CanBeDeleted(loadout), warning != null,
-                userCount > 0 ? userCount.ToString() : "", Tooltip(loadout, label, users, warning)));
+                userCount > 0 ? userCount.ToString() : "", TipBody(loadout, users, warning)));
             if (kids != null && (buildVisible != null || !IsCollapsed(loadout)))
             {
                 foreach (object child in kids)
@@ -142,25 +144,24 @@ namespace BetterCELoadouts
             }
         }
 
-        private static string Tooltip(object loadout, string label, List<Pawn>? users, string? warning)
+        // The tooltip below the loadout's name.
+        private static string TipBody(object loadout, List<Pawn>? users, string? warning)
         {
-            string tooltip = label;
-            if (CeLoadouts.Parent(loadout) is object parent)
-            {
-                tooltip += "\n" + "BetterCELoadouts_InheritsFrom".Translate(CeLoadouts.Label(parent));
-            }
-            tooltip += "\n" + (users == null
+            string body = CeLoadouts.Parent(loadout) is object parent
+                ? "BetterCELoadouts_InheritsFrom".Translate(CeLoadouts.Label(parent)) + "\n"
+                : "";
+            body += users == null
                 ? "BetterCELoadouts_NoAssignedPawns".Translate().ToString()
-                : "BetterCELoadouts_AssignedPawns".Translate(users.Count, string.Join(", ", users.Select(p => p.LabelShortCap).OrderBy(n => n))).ToString());
+                : "BetterCELoadouts_AssignedPawns".Translate(users.Count, string.Join(", ", users.Select(p => p.LabelShortCap).OrderBy(n => n))).ToString();
             if (warning != null)
             {
-                tooltip += "\n" + warning.Colorize(ColorLibrary.RedReadable);
+                body += "\n" + warning.Colorize(ColorLibrary.RedReadable);
             }
             if (rowHint.Length > 0)
             {
-                tooltip += "\n\n" + rowHint;
+                body += "\n\n" + rowHint;
             }
-            return tooltip;
+            return body;
         }
     }
 }

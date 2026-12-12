@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <UIRethemed.Core.ModThemeDef>
+    <defName>BetterCELoadouts_Theme</defName>
+    <label>better CE loadouts</label>
+    <description>The loadout list in Combat Extended's Manage loadouts window.</description>
+    <mod>cruesoe.betterceloadouts</mod>
+    <icon>backpack</icon>
+    <order>340</order>
+    <colors>
+      <li>
+        <key>TooBig</key>
+        <label>doesn't fit</label>
+        <description>The name of a loadout too heavy or too bulky for the colonist it's compared with, and that problem in the Compare menu.</description>
+        <group>Loadouts</group>
+        <color>Red</color>
+      </li>
+      <li>
+        <key>Short</key>
+        <label>short</label>
+        <description>A slot's colony stock count when there isn't enough for one colonist.</description>
+        <group>Loadouts</group>
+        <color>Red</color>
+      </li>
+    </colors>
+  </UIRethemed.Core.ModThemeDef>
+</Defs>

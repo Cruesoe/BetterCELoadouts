@@ -20,23 +20,27 @@ namespace BetterCELoadouts
 
         private static void OpenMenu(object dialog, object loadout)
         {
-            List<FloatMenuOption> options = new();
+            List<MenuEntry> entries = new();
             if (CeLoadouts.CanAddChild)
             {
-                options.Add(new FloatMenuOption("BetterCELoadouts_NewChild".Translate(), () =>
+                entries.Add(new MenuEntry
                 {
-                    if (CeLoadouts.NewChild(loadout) is object child)
+                    Label = "BetterCELoadouts_NewChild".Translate(),
+                    Action = () =>
                     {
-                        SetCollapsed(loadout, false);
-                        CeLoadouts.Select(dialog, child);
-                        StartRename(child);
-                    }
-                    dirty = true;
-                }));
+                        if (CeLoadouts.NewChild(loadout) is object child)
+                        {
+                            SetCollapsed(loadout, false);
+                            CeLoadouts.Select(dialog, child);
+                            StartRename(child);
+                        }
+                        dirty = true;
+                    },
+                });
             }
             if (CeLoadouts.CanRename)
             {
-                options.Add(new FloatMenuOption("BetterCELoadouts_Rename".Translate(), () => StartRename(loadout)));
+                entries.Add(new MenuEntry { Label = "BetterCELoadouts_Rename".Translate(), Action = () => StartRename(loadout) });
             }
             if (CeLoadouts.CanAssign && CeLoadouts.DefaultLoadout() is object fallback)
             {
@@ -45,19 +49,25 @@ namespace BetterCELoadouts
                 {
                     object now = CeLoadouts.LoadoutOf(pawn) ?? fallback;
                     bool usesIt = now == loadout;
-                    string text = usesIt
-                        ? "BetterCELoadouts_Unassign".Translate(pawn.LabelShortCap, fallbackLabel)
-                        : "BetterCELoadouts_Assign".Translate(pawn.LabelShortCap, CeLoadouts.Label(now));
-                    options.Add(new FloatMenuOption(text, () =>
+                    entries.Add(new MenuEntry
                     {
-                        CeLoadouts.Assign(pawn, usesIt ? fallback : loadout);
-                        dirty = true;
-                    }));
+                        Label = usesIt
+                            ? "BetterCELoadouts_Unassign".Translate(pawn.LabelShortCap, fallbackLabel)
+                            : "BetterCELoadouts_Assign".Translate(pawn.LabelShortCap, CeLoadouts.Label(now)),
+                        Action = () =>
+                        {
+                            CeLoadouts.Assign(pawn, usesIt ? fallback : loadout);
+                            dirty = true;
+                        },
+                        Pawn = pawn,
+                        On = usesIt,
+                        Section = 1,
+                    });
                 }
             }
-            if (options.Count > 0)
+            if (entries.Count > 0)
             {
-                Find.WindowStack.Add(new FloatMenu(options, CeLoadouts.Label(loadout)));
+                Skin.Current.Menu(CeLoadouts.Label(loadout), "backpack", true, entries, Belongs(dialog));
             }
         }
 
@@ -69,7 +79,7 @@ namespace BetterCELoadouts
         }
 
         // Enter or a click elsewhere keeps the name, Escape drops it. A taken name is numbered as CE numbers copies.
-        private static void DrawRenameField(Rect rect, object dialog)
+        private static void DrawRenameField(Skin skin, Rect rect, object dialog)
         {
             renameDrawn = true;
             Event e = Event.current;
@@ -91,8 +101,7 @@ namespace BetterCELoadouts
                 CommitRename(dialog);
                 return;
             }
-            GUI.SetNextControlName(RenameControl);
-            renameBuffer = Widgets.TextField(rect, renameBuffer);
+            renameBuffer = skin.RenameField(rect, renameBuffer, RenameControl);
             if (focusRename)
             {
                 GUI.FocusControl(RenameControl);
