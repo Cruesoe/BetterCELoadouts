@@ -5,12 +5,16 @@ Combat Extended's loadout system is powerful, but managing it means picking from
 [h2]Features[/h2]
 [list]
 [*]All your loadouts are listed down the left of the Manage loadouts window. Click one to edit it.
-[*]Sub-loadouts sit indented under the loadout they inherit from, to any depth, and each parent can be collapsed. The number beside a loadout is how many colonists use it.
+[*]Sub-loadouts sit indented under the loadout they inherit from, to any depth, and each parent can be collapsed. The number beside a loadout is how many colonists use it, and its tooltip names them.
+[*]A search box above the list finds loadouts by name, keeping each match's parents in view. The Up and Down arrow keys move through the list, and double-clicking a loadout renames it.
+[*]Right-click a loadout to add an empty sub-loadout under it, rename it, or assign colonists to it or take them off it, without going to the Assign tab.
+[*]A loadout's name turns red when it's too heavy or too bulky for the median colonist, or for the colonist chosen with Compare.
 [*]Drag a loadout onto another to make it a sub-loadout. Drop it on the list header or empty space to make it top-level again. A loadout can't be dropped onto itself or its own sub-loadouts.
 [*]A row of icon buttons at the bottom of the list creates, copies, loads and saves loadouts. These replace the buttons that used to run along the top of the window.
 [*]A bin icon beside each loadout deletes it, after asking you to confirm. Its colonists switch to the default loadout, and any sub-loadouts become top-level.
 [*]The Save and Load buttons each offer a choice: one loadout, or all of them. Save every loadout in the list to a single file, and load a whole file of loadouts back in, with each sub-loadout reconnected to its parent. Loading never overwrites: a loadout whose name is taken is renamed, as Combat Extended already does.
 [*]When adding items, the ones your colony has are listed first, then everything else, still greyed out. Ammo that fits the weapons in the loadout, including ones it inherits, goes above both. Each group stays in alphabetical order.
+[*]Each item in the loadout shows how many your colony has on the map, in storage or carried by colonists, in red when there aren't enough for one colonist.
 [*]The Compare button checks a loadout fits a colonist. Pick one and the Mass and Bulk bars measure against their carrying capacity, less what their worn apparel weighs and takes up, instead of the median colonist's. The menu shows whether the loadout fits each colonist, too heavy or too bulky, with the colonists using it listed first.
 [*]A weapon's tooltip shows its damage per second and whether it is one-handed or two-handed. Ranged weapons assume every shot hits and leave out reloads, using the first ammo type Combat Extended lists for them.
 [/list]

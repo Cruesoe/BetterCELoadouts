@@ -1,8 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Runtime.CompilerServices;
-using RimWorld;
 using UnityEngine;
 using Verse;
 
@@ -12,8 +8,6 @@ namespace BetterCELoadouts
     {
         // CE's 30px top bar plus two 6px margins.
         private const float TopBarSpace = 42f;
-
-        private static readonly ConditionalWeakTable<object, HashSet<ThingDef>> MapDefs = new();
 
         public static void InitialSizePostfix(ref Vector2 __result)
         {
@@ -25,11 +19,14 @@ namespace BetterCELoadouts
         {
             __state = false;
             __instance.closeOnAccept = false;
+            // The game handles Escape before the window draws, so it's let through while a loadout is being renamed.
+            __instance.closeOnCancel = !LoadoutNavigator.Renaming;
             if (CeLoadouts.CanSort)
             {
                 LoadoutAmmo.RefreshIfChanged(__instance);
             }
             LoadoutNavigator.Draw(new Rect(canvas.x, canvas.y, LoadoutNavigator.Width, canvas.height), __instance);
+            SlotStock.StartFrame(__instance);
             if (PawnComparison.Available)
             {
                 PawnComparison.Apply();
@@ -50,6 +47,12 @@ namespace BetterCELoadouts
                 Widgets.EndGroup();
             }
             PawnComparison.Restore();
+            SlotStock.EndFrame();
+            // Slot edits change a loadout's mass and bulk, so the list's fit check is redone after any click or key.
+            if (Event.current.rawType is EventType.MouseDown or EventType.MouseUp or EventType.KeyDown)
+            {
+                LoadoutNavigator.MarkDirty();
+            }
             TopBar.CopyRequested = false;
             TopBar.LoadRequested = false;
             TopBar.SaveRequested = false;
@@ -59,20 +62,10 @@ namespace BetterCELoadouts
         // Runs after CE rebuilds its item list (on opening, switching category and filtering).
         public static void SetSourcePostfix(object __instance)
         {
-            if (Find.CurrentMap is not Map map)
+            if (ColonyStock.For(__instance) is ColonyStock stock)
             {
-                return;
+                CeLoadouts.SortSourceByStock(__instance, stock.StoredDefs, LoadoutAmmo.For(CeLoadouts.Current(__instance)));
             }
-            HashSet<ThingDef> defs = MapDefs.GetValue(__instance, _ => ThingDefsOnMap(map));
-            CeLoadouts.SortSourceByStock(__instance, defs, LoadoutAmmo.For(CeLoadouts.Current(__instance)));
-        }
-
-        // The same stock check CE uses to grey out items: things on the map outside fog, minified buildings excluded.
-        private static HashSet<ThingDef> ThingDefsOnMap(Map map)
-        {
-            return new HashSet<ThingDef>(map.listerThings.AllThings
-                .Where(t => !t.PositionHeld.Fogged(t.MapHeld) && !t.GetInnerIfMinified().def.Minifiable)
-                .Select(t => t.def));
         }
     }
 }

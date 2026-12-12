@@ -9,7 +9,7 @@ namespace BetterCELoadouts
 {
     // Dropping a loadout on another makes it a child; on the header or empty space, top-level.
     [StaticConstructorOnStartup]
-    internal static class LoadoutNavigator
+    internal static partial class LoadoutNavigator
     {
         public const float Width = 220f;
         public const float Gap = 12f;
@@ -23,6 +23,7 @@ namespace BetterCELoadouts
         private const float DragThreshold = 6f;
         private const float DeleteSize = 16f;
         private const float IconSize = 20f;
+        private const float SearchHeight = 24f;
 
         private static readonly Texture2D DarkBackground = SolidColorMaterials.NewSolidColorTexture(0f, 0f, 0f, .2f);
         private static readonly Texture2D NewIcon = ContentFinder<Texture2D>.Get("UI/BetterCELoadouts_New");
@@ -42,16 +43,7 @@ namespace BetterCELoadouts
         private static Vector2 pressPosition;
         private static bool dragging;
         private static float ghostWidth;
-
-        // Rows for the open window, rebuilt when it opens or the loadouts change.
-        private static readonly List<Row> Rows = new();
-        private static readonly Dictionary<string, string> TruncateCache = new();
-        private static bool dirty = true;
-        private static bool anyLoadouts;
-        private static int lastCount = -1;
-        private static object? lastCurrent;
-        private static string? lastLabel;
-        private static object? lastParent;
+        private static readonly QuickSearchWidget Search = new();
 
         // Fixed text, translated when a window opens.
         private static string headerText = "";
@@ -64,28 +56,7 @@ namespace BetterCELoadouts
         private static string ceSaveTip = "";
         private static string nothingToSaveTip = "";
         private static string deleteTip = "";
-
-        private readonly struct Row
-        {
-            public readonly object Loadout;
-            public readonly string Label;
-            public readonly int Depth;
-            public readonly bool HasChildren;
-            public readonly bool Deletable;
-            public readonly string Pawns;
-            public readonly string Tooltip;
-
-            public Row(object loadout, string label, int depth, bool hasChildren, bool deletable, string pawns, string tooltip)
-            {
-                Loadout = loadout;
-                Label = label;
-                Depth = depth;
-                HasChildren = hasChildren;
-                Deletable = deletable;
-                Pawns = pawns;
-                Tooltip = tooltip;
-            }
-        }
+        private static string rowHint = "";
 
         public static void Draw(Rect rect, object dialog)
         {
@@ -114,7 +85,9 @@ namespace BetterCELoadouts
                 PawnComparison.DrawButton(compareRect, dialog, current);
                 listBottom = compareRect.y - Margin;
             }
-            Rect listRect = new(rect.x, headerRect.yMax + Margin * 2, rect.width, listBottom - headerRect.yMax - Margin * 2);
+            Rect searchRect = new(rect.x, headerRect.yMax + Margin, rect.width, SearchHeight);
+            Search.OnGUI(searchRect, MarkDirty);
+            Rect listRect = new(rect.x, searchRect.yMax + Margin, rect.width, listBottom - searchRect.yMax - Margin);
             if (canManage)
             {
                 DrawControls(controlsRect, dialog, current != null);
@@ -125,11 +98,16 @@ namespace BetterCELoadouts
 
             if (Rows.Count == 0)
             {
-                GUI.color = Color.grey;
-                Widgets.Label(listRect, noLoadoutsText);
-                GUI.color = Color.white;
+                renaming = null;
+                if (!anyLoadouts)
+                {
+                    GUI.color = Color.grey;
+                    Widgets.Label(listRect, noLoadoutsText);
+                    GUI.color = Color.white;
+                }
                 return;
             }
+            HandleArrowKeys(dialog, current, listRect.height);
 
             bool overHeader = Mouse.IsOver(headerRect);
             bool overList = Mouse.IsOver(listRect);
@@ -140,6 +118,7 @@ namespace BetterCELoadouts
             }
 
             Widgets.BeginScrollView(listRect, ref scrollPosition, viewRect);
+            renameDrawn = false;
             object? hovered = null;
             int hoveredIndex = Mathf.FloorToInt(e.mousePosition.y / RowHeight);
             if (overList && hoveredIndex >= 0 && hoveredIndex < Rows.Count)
@@ -159,6 +138,10 @@ namespace BetterCELoadouts
                 ghostWidth = Text.CalcSize(pressedLabel).x + Margin * 2;
             }
             Widgets.EndScrollView();
+            if (!renameDrawn && e.type == EventType.Repaint)
+            {
+                renaming = null;
+            }
 
             if (pressed != null && e.rawType == EventType.MouseUp)
             {
@@ -189,6 +172,8 @@ namespace BetterCELoadouts
             pressed = null;
             dragging = false;
             dirty = true;
+            renaming = null;
+            Search.Reset();
             TruncateCache.Clear();
 
             headerText = "CE_Loadouts".Translate();
@@ -201,27 +186,7 @@ namespace BetterCELoadouts
             ceSaveTip = "CE_SaveLoadout".Translate();
             nothingToSaveTip = "BetterCELoadouts_NothingToSave".Translate();
             deleteTip = "CE_DeleteLoadout".Translate();
-        }
-
-        private static void RefreshRows(object? current, bool canManage)
-        {
-            int count = CeLoadouts.Count();
-            string? label = current == null ? null : CeLoadouts.RawLabel(current);
-            object? parent = current == null ? null : CeLoadouts.Parent(current);
-            if (!dirty && count == lastCount && current == lastCurrent && ReferenceEquals(label, lastLabel) && parent == lastParent)
-            {
-                return;
-            }
-            dirty = false;
-            lastCount = count;
-            lastCurrent = current;
-            lastLabel = label;
-            lastParent = parent;
-
-            List<object> loadouts = CeLoadouts.Loadouts();
-            anyLoadouts = loadouts.Count > 0;
-            TruncateCache.Clear();
-            BuildRows(loadouts, canManage, CeLoadouts.PawnCounts());
+            rowHint = CeLoadouts.CanRename ? "BetterCELoadouts_RowHint".Translate() : "";
         }
 
         private static void DrawControls(Rect row, object dialog, bool hasLoadout)
@@ -360,9 +325,18 @@ namespace BetterCELoadouts
             Rect labelRect = new(x, row.y, countRect.x - x - Margin, row.height);
 
             Text.Anchor = TextAnchor.MiddleLeft;
-            Text.WordWrap = false;
-            Widgets.Label(labelRect, entry.Label.Truncate(labelRect.width, TruncateCache));
-            Text.WordWrap = true;
+            if (entry.Loadout == renaming)
+            {
+                DrawRenameField(labelRect, dialog);
+            }
+            else
+            {
+                Text.WordWrap = false;
+                GUI.color = entry.TooBig ? ColorLibrary.RedReadable : Color.white;
+                Widgets.Label(labelRect, entry.Label.Truncate(labelRect.width, TruncateCache));
+                GUI.color = Color.white;
+                Text.WordWrap = true;
+            }
             if (entry.Pawns.Length > 0)
             {
                 Text.Anchor = TextAnchor.MiddleRight;
@@ -377,9 +351,21 @@ namespace BetterCELoadouts
             {
                 TooltipHandler.TipRegion(row, entry.Tooltip);
             }
-            if (e.type == EventType.MouseDown && e.button == 0 && Mouse.IsOver(row)
+            if (e.type == EventType.MouseDown && e.button == 1 && Mouse.IsOver(row))
+            {
+                OpenMenu(dialog, entry.Loadout);
+                e.Use();
+            }
+            if (e.type == EventType.MouseDown && e.button == 0 && Mouse.IsOver(row) && entry.Loadout != renaming
                 && !(entry.HasChildren && Mouse.IsOver(toggleRect)) && !(entry.Deletable && Mouse.IsOver(deleteRect)))
             {
+                UI.UnfocusCurrentControl();
+                if (e.clickCount == 2 && CeLoadouts.CanRename)
+                {
+                    StartRename(entry.Loadout);
+                    e.Use();
+                    return;
+                }
                 pressed = entry.Loadout;
                 pressedLabel = entry.Label;
                 pressPosition = e.mousePosition;
@@ -435,16 +421,6 @@ namespace BetterCELoadouts
             Text.Anchor = TextAnchor.UpperLeft;
         }
 
-        private static string Tooltip(object loadout, string label, int pawns)
-        {
-            string tooltip = label;
-            if (CeLoadouts.Parent(loadout) is object parent)
-            {
-                tooltip += "\n" + "BetterCELoadouts_InheritsFrom".Translate(CeLoadouts.Label(parent));
-            }
-            return tooltip + "\n" + "BetterCELoadouts_AssignedPawns".Translate(pawns);
-        }
-
         private static bool IsCollapsed(object loadout) => Collapsed.TryGetValue(loadout, out _);
 
         private static void SetCollapsed(object loadout, bool collapsed)
@@ -455,52 +431,6 @@ namespace BetterCELoadouts
                 Collapsed.Add(loadout, loadout);
             }
             dirty = true;
-        }
-
-        // Depth-first, skipping the children of collapsed parents.
-        private static void BuildRows(List<object> loadouts, bool canManage, Dictionary<object, int> pawnCounts)
-        {
-            HashSet<object> known = new(loadouts);
-            Dictionary<object, List<object>> children = new();
-            List<object> roots = new();
-            foreach (object loadout in loadouts)
-            {
-                object? parent = CeLoadouts.Parent(loadout);
-                if (parent != null && known.Contains(parent))
-                {
-                    if (!children.TryGetValue(parent, out List<object>? list))
-                    {
-                        children[parent] = list = new List<object>();
-                    }
-                    list.Add(loadout);
-                }
-                else
-                {
-                    roots.Add(loadout);
-                }
-            }
-
-            Rows.Clear();
-            foreach (object root in roots)
-            {
-                AddRows(root, 0, children, canManage, pawnCounts);
-            }
-        }
-
-        private static void AddRows(object loadout, int depth, Dictionary<object, List<object>> children, bool canManage, Dictionary<object, int> pawnCounts)
-        {
-            children.TryGetValue(loadout, out List<object>? kids);
-            pawnCounts.TryGetValue(loadout, out int pawns);
-            string label = CeLoadouts.Label(loadout);
-            Rows.Add(new Row(loadout, label, depth, kids != null, canManage && CeLoadouts.CanBeDeleted(loadout),
-                pawns > 0 ? pawns.ToString() : "", Tooltip(loadout, label, pawns)));
-            if (kids != null && !IsCollapsed(loadout))
-            {
-                foreach (object child in kids)
-                {
-                    AddRows(child, depth + 1, children, canManage, pawnCounts);
-                }
-            }
         }
     }
 }

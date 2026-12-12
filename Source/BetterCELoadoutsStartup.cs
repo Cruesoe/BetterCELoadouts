@@ -55,6 +55,15 @@ namespace BetterCELoadouts
                 Log.Warning("[Better CE Loadouts] Combat Extended's loadout mass and bulk code has changed; loadouts can't be compared with a colonist.");
             }
 
+            if (SlotStock.Target() is MethodInfo slot && SlotStock.CanPatch(slot))
+            {
+                harmony.Patch(slot, transpiler: Method(typeof(SlotStock), nameof(SlotStock.Transpiler)));
+            }
+            else
+            {
+                Log.Warning("[Better CE Loadouts] Combat Extended's loadout slot row has changed; slots don't show how many the colony has.");
+            }
+
             if (CeLoadouts.CanSort)
             {
                 harmony.Patch(AccessTools.Method(dialog, "SetSource"), postfix: Method(typeof(Patch_Dialog_ManageLoadouts), nameof(Patch_Dialog_ManageLoadouts.SetSourcePostfix)));

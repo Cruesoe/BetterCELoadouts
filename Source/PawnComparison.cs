@@ -39,6 +39,8 @@ namespace BetterCELoadouts
         private static float savedBulk;
         private static bool applied;
 
+        public static int Version { get; private set; }
+
         public static MethodInfo? WeightTipTarget() => TipTarget("GetWeightTip");
 
         public static MethodInfo? BulkTipTarget() => TipTarget("GetBulkTip");
@@ -125,19 +127,40 @@ namespace BetterCELoadouts
             foreach (Pawn colonist in colonists.OrderBy(p => CeLoadouts.LoadoutOf(p) == loadout ? 0 : 1).ThenBy(p => p.LabelShortCap))
             {
                 (float freeWeight, float freeBulk, _, _) = Capacities(colonist);
-                string fit = weight > freeWeight && bulk > freeBulk ? "BetterCELoadouts_TooHeavyAndBulky".Translate()
-                    : weight > freeWeight ? "BetterCELoadouts_TooHeavy".Translate()
-                    : bulk > freeBulk ? "BetterCELoadouts_TooBulky".Translate()
-                    : "BetterCELoadouts_Fits".Translate();
+                string fit = Problem(weight, bulk, freeWeight, freeBulk) ?? "BetterCELoadouts_Fits".Translate();
                 Pawn chosen = colonist;
                 options.Add(new FloatMenuOption("BetterCELoadouts_CompareOption".Translate(colonist.LabelShortCap, fit), () => Choose(chosen)));
             }
             return options;
         }
 
+        private static string? Problem(float weight, float bulk, float freeWeight, float freeBulk)
+        {
+            return weight > freeWeight && bulk > freeBulk ? "BetterCELoadouts_TooHeavyAndBulky".Translate()
+                : weight > freeWeight ? "BetterCELoadouts_TooHeavy".Translate()
+                : bulk > freeBulk ? "BetterCELoadouts_TooBulky".Translate()
+                : null;
+        }
+
+        // Whether the loadout is too heavy or bulky for whoever the bars measure against; null when it fits.
+        public static string? FitWarning(object loadout)
+        {
+            float weight = (float)WeightProperty!.GetValue(loadout)!;
+            float bulk = (float)BulkProperty!.GetValue(loadout)!;
+            float freeWeight = pawn != null ? weightCapacity : applied ? savedWeight : (float)MedianWeightField!.GetValue(null)!;
+            float freeBulk = pawn != null ? bulkCapacity : applied ? savedBulk : (float)MedianBulkField!.GetValue(null)!;
+            if (Problem(weight, bulk, freeWeight, freeBulk) is not string problem)
+            {
+                return null;
+            }
+            string who = pawn?.LabelShortCap ?? "BetterCELoadouts_MedianColonist".Translate();
+            return "BetterCELoadouts_DoesNotFit".Translate(problem, who).CapitalizeFirst();
+        }
+
         private static void Choose(Pawn? colonist)
         {
             pawn = colonist;
+            Version++;
             if (colonist == null)
             {
                 buttonLabel = "BetterCELoadouts_CompareWith".Translate("BetterCELoadouts_MedianColonist".Translate());
