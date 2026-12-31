@@ -22,8 +22,11 @@ Combat Extended's loadout system is powerful, but managing it means picking from
 [/list]
 
 [h2]Compatibility[/h2]
-Needs Combat Extended. Safe to add to an existing save, and safe to remove: your loadouts belong to Combat Extended, and the original window comes back. Loadouts that use "Any melee weapon" lose that entry, with a one-time error in the log.
-Another mod that replaces Combat Extended's Manage loadouts window would clash with this one.
+[list]
+[*]Needs [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2890901044]Combat Extended[/url].
+[*]Not compatible with other mods that replace Combat Extended's Manage loadouts window.
+[*]Safe to add to an existing save, and safe to remove: your loadouts belong to Combat Extended, and the original window comes back. Loadouts that use "Any melee weapon" lose that entry, with a one-time error in the log.
+[/list]
 
 [h2]Credits[/h2]
 Thanks to the [b]Combat Extended team[/b] for the loadout system this builds on, and to [b]Lazy Friday Studio[/b] for UI Rethemed and permission to build on it.
