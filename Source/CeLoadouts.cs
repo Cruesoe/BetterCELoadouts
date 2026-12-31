@@ -2,15 +2,16 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using HarmonyLib;
 using RimWorld;
 using Verse;
 
 namespace BetterCELoadouts
 {
-    // Reflection access to Combat Extended's loadout types, so one build works with every CE version.
     internal static class CeLoadouts
     {
         public static readonly Type? DialogType = AccessTools.TypeByName("CombatExtended.Dialog_ManageLoadouts");
@@ -45,6 +46,19 @@ namespace BetterCELoadouts
         private static readonly FieldInfo? SourceTypeField = Field(DialogType, "_sourceType");
         private static readonly MethodInfo? FilterSourceMethod = DialogType == null ? null : AccessTools.Method(DialogType, "FilterSource");
         private static readonly PropertyInfo? LambdaProperty = Property(GenericType, "lambda");
+        private static readonly PropertyInfo? SlotGenericProperty = Property(AccessTools.TypeByName("CombatExtended.LoadoutSlot"), "genericDef");
+        private static readonly PropertyInfo? SlotCountProperty = Property(AccessTools.TypeByName("CombatExtended.LoadoutSlot"), "count");
+        private static readonly PropertyInfo? DefaultLoadoutProperty = Property(ManagerType, "DefaultLoadout");
+        private static readonly MethodInfo? IsUniqueLabelMethod = ManagerType == null ? null : AccessTools.Method(ManagerType, "IsUniqueLabel", new[] { typeof(string) });
+        private static readonly MethodInfo? UniqueLabelMethod = ManagerType == null ? null : AccessTools.Method(ManagerType, "GetUniqueLabel", new[] { typeof(string) });
+        private static readonly MethodInfo? SetLoadoutMethod = LoadoutType == null ? null
+            : AccessTools.Method(AccessTools.TypeByName("CombatExtended.Utility_Loadouts"), "SetLoadout", new[] { typeof(Pawn), LoadoutType });
+        private static readonly Regex TrailingNumber = new("^(.*?)\\d+$");
+
+        // Compiled so the slot rows read them every frame without allocating.
+        private static readonly Func<object, ThingDef?>? SlotThingGetter = Getter<ThingDef?>(SlotDefProperty);
+        private static readonly Func<object, Def?>? SlotGenericGetter = Getter<Def?>(SlotGenericProperty);
+        private static readonly Func<object, int>? SlotCountGetter = Getter<int>(SlotCountProperty);
 
         public static bool Ready => DialogType != null && LoadoutsProperty != null && AssignedProperty != null
             && DefaultField != null && LabelCapProperty != null && LabelField != null && ParentProperty != null && CurrentProperty != null;
@@ -55,7 +69,15 @@ namespace BetterCELoadouts
 
         public static bool CanSort => SourceField != null && SourceGenericField != null && GreyedOutField != null && LambdaProperty != null && ItemDefField != null;
 
-        // Every weapon in the loadout, including the ones it inherits from its parents.
+        public static bool CanRename => IsUniqueLabelMethod != null && UniqueLabelMethod != null;
+
+        public static bool CanAssign => SetLoadoutMethod != null && DefaultLoadoutProperty != null;
+
+        public static bool CanAddChild => CanManage && OwnSlotsProperty != null && SlotGenericGetter != null;
+
+        public static bool CanCountSlots => SlotThingGetter != null && SlotGenericGetter != null && SlotCountGetter != null && LambdaProperty != null;
+
+        // Includes weapons inherited from parents.
         public static List<ThingDef> WeaponsIn(object loadout)
         {
             List<ThingDef> weapons = new();
@@ -72,7 +94,7 @@ namespace BetterCELoadouts
             return weapons;
         }
 
-        // A hash of the weapons in the loadout and its parents, read from each one's own slots without building CE's combined list.
+        // Hash of the weapons in the loadout and its parents, read without building CE's combined list.
         public static int WeaponSignature(object loadout)
         {
             int signature = RuntimeHelpers.GetHashCode(loadout);
@@ -121,7 +143,7 @@ namespace BetterCELoadouts
             return loadouts.Cast<object>().Where(l => !(bool)DefaultField!.GetValue(l)!).ToList();
         }
 
-        // Number of loadouts in CE's list, its default included.
+        // Includes CE's default loadout.
         public static int Count() => LoadoutsProperty!.GetValue(null) is IList loadouts ? loadouts.Count : 0;
 
         public static string Label(object loadout) => LabelCapProperty!.GetValue(loadout) as string ?? "";
@@ -131,13 +153,13 @@ namespace BetterCELoadouts
 
         public static object? Parent(object loadout) => ParentProperty!.GetValue(loadout);
 
-        // Same rule as CE's Parent loadout menu: a loadout can't become a parent of itself or of its own ancestors.
+        // As in CE's Parent loadout menu: a loadout can't be a parent of itself or its ancestors.
         public static bool CanBeParent(object child, object parent)
         {
             return parent != child && !(AncestorsProperty!.GetValue(parent) is IEnumerable ancestors && ancestors.Cast<object>().Contains(child));
         }
 
-        // Sets the parent the way CE's Parent loadout menu does; null makes it a top-level loadout.
+        // null makes it top-level.
         public static void SetParent(object child, object? parent)
         {
             ParentIdProperty!.SetValue(child, parent == null ? 0 : (int)UniqueIdProperty!.GetValue(parent)!);
@@ -145,7 +167,7 @@ namespace BetterCELoadouts
 
         public static bool CanBeDeleted(object loadout) => (bool)CanBeDeletedField!.GetValue(loadout)!;
 
-        // CE's own create and delete, which are also its multiplayer sync points.
+        // CE's own create and delete.
         public static object? New() => NewMethod!.Invoke(null, null);
 
         public static void Remove(object loadout) => RemoveMethod!.Invoke(null, new[] { loadout });
@@ -154,26 +176,107 @@ namespace BetterCELoadouts
 
         public static void Select(object dialog, object? loadout) => CurrentProperty!.SetValue(dialog, loadout);
 
-        // Number of living player pawns assigned to each loadout; CE keeps banished, sold and (until a save) dead pawns in its list.
-        public static Dictionary<object, int> PawnCounts()
+        // Living player pawns assigned to each loadout; CE keeps banished, sold and (until a save) dead pawns in its list.
+        public static Dictionary<object, List<Pawn>> PawnsByLoadout()
         {
-            Dictionary<object, int> counts = new();
+            Dictionary<object, List<Pawn>> pawns = new();
             if (AssignedProperty!.GetValue(null) is IDictionary assigned)
             {
                 foreach (DictionaryEntry entry in assigned)
                 {
                     if (entry.Key is Pawn { Dead: false, Destroyed: false } pawn && pawn.Faction == Faction.OfPlayer && entry.Value is object loadout)
                     {
-                        counts.TryGetValue(loadout, out int count);
-                        counts[loadout] = count + 1;
+                        if (!pawns.TryGetValue(loadout, out List<Pawn>? list))
+                        {
+                            pawns[loadout] = list = new List<Pawn>();
+                        }
+                        list.Add(pawn);
                     }
                 }
             }
-            return counts;
+            return pawns;
         }
 
-        // Orders the dialog's item list: things that suit the loadout's weapons first, then the rest, with items the colony has ahead
-        // of those it doesn't within each group. CE's alphabetical order is kept inside every group.
+        public static object? LoadoutOf(Pawn pawn) => AssignedProperty!.GetValue(null) is IDictionary assigned && assigned.Contains(pawn) ? assigned[pawn] : null;
+
+        public static object? DefaultLoadout() => DefaultLoadoutProperty!.GetValue(null);
+
+        public static void Assign(Pawn pawn, object loadout) => SetLoadoutMethod!.Invoke(null, new[] { pawn, loadout });
+
+        // The colonists CE's Assign tab lists, which are the ones it shows a loadout for.
+        public static List<Pawn> AssignablePawns()
+        {
+            return PawnsFinder.AllMapsCaravansAndTravellingTransporters_Alive_FreeColonists
+                .Where(p => !p.DevelopmentalStage.Baby() && p.outfits != null)
+                .ToList();
+        }
+
+        public static void Rename(object loadout, string label) => LabelField!.SetValue(loadout, label);
+
+        public static bool IsUniqueLabel(string label) => (bool)IsUniqueLabelMethod!.Invoke(null, new object[] { label })!;
+
+        // As CE names a copy: any trailing number is dropped and the first free number added.
+        public static string UniqueLabel(string label)
+        {
+            if (TrailingNumber.IsMatch(label))
+            {
+                label = TrailingNumber.Replace(label, "$1");
+            }
+            return (string)UniqueLabelMethod!.Invoke(null, new object[] { label })!;
+        }
+
+        // An empty child: CE's new loadout less the basic slots the parent already has, which would otherwise count twice.
+        public static object? NewChild(object parent)
+        {
+            if (New() is not object child)
+            {
+                return null;
+            }
+            SetParent(child, parent);
+            HashSet<object> inherited = new();
+            if (SlotsProperty?.GetValue(parent) is IEnumerable parentSlots)
+            {
+                foreach (object slot in parentSlots)
+                {
+                    if (SlotGeneric(slot) is Def generic)
+                    {
+                        inherited.Add(generic);
+                    }
+                }
+            }
+            if (OwnSlotsProperty!.GetValue(child) is IList own)
+            {
+                for (int i = own.Count - 1; i >= 0; i--)
+                {
+                    if (own[i] is object slot && SlotGeneric(slot) is Def generic && inherited.Contains(generic))
+                    {
+                        own.RemoveAt(i);
+                    }
+                }
+            }
+            return child;
+        }
+
+        public static ThingDef? SlotThing(object slot) => SlotThingGetter!(slot);
+
+        public static Def? SlotGeneric(object slot) => SlotGenericGetter!(slot);
+
+        public static int SlotCount(object slot) => SlotCountGetter!(slot);
+
+        private static Func<object, T>? Getter<T>(PropertyInfo? property)
+        {
+            if (property?.DeclaringType == null || !typeof(T).IsAssignableFrom(property.PropertyType))
+            {
+                return null;
+            }
+            ParameterExpression instance = Expression.Parameter(typeof(object));
+            Expression value = Expression.Property(Expression.Convert(instance, property.DeclaringType), property);
+            return Expression.Lambda<Func<object, T>>(Expression.Convert(value, typeof(T)), instance).Compile();
+        }
+
+        public static Predicate<ThingDef> Filter(object generic) => (Predicate<ThingDef>)LambdaProperty!.GetValue(generic)!;
+
+        // Items suiting the loadout's weapons first, then items the colony has, keeping CE's alphabetical order within each group.
         public static void SortSourceByStock(object dialog, HashSet<ThingDef> mapDefs, HashSet<ThingDef> loadoutAmmo)
         {
             if (SourceField!.GetValue(dialog) is IList items && items.Count > 1)
@@ -201,7 +304,7 @@ namespace BetterCELoadouts
 
         private static bool InStock(object generic, HashSet<ThingDef> mapDefs)
         {
-            Predicate<ThingDef> accepts = (Predicate<ThingDef>)LambdaProperty!.GetValue(generic)!;
+            Predicate<ThingDef> accepts = Filter(generic);
             return mapDefs.Any(def => accepts(def));
         }
     }

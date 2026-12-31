@@ -6,4 +6,8 @@
     <UseHarmony>true</UseHarmony>
     <UnityModules>CoreModule;IMGUIModule;TextRenderingModule;InputLegacyModule</UnityModules>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="UIRethemed\**" />
+    <None Remove="UIRethemed\**" />
+  </ItemGroup>
 </Project>
