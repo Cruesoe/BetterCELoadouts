@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
+  <BetterCELoadouts_AnyMeleeWeapon>Any melee weapon</BetterCELoadouts_AnyMeleeWeapon>
   <BetterCELoadouts_InheritsFrom>Inherits from {0}</BetterCELoadouts_InheritsFrom>
   <BetterCELoadouts_ConfirmDelete>Delete the loadout {0}? Colonists using it will switch to the default loadout, and any loadouts under it become top-level.</BetterCELoadouts_ConfirmDelete>
   <BetterCELoadouts_NothingToSave>No loadouts to save</BetterCELoadouts_NothingToSave>

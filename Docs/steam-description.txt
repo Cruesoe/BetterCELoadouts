@@ -14,6 +14,7 @@ Combat Extended's loadout system is powerful, but managing it means picking from
 [*]A bin icon beside each loadout deletes it, after asking you to confirm. Its colonists switch to the default loadout, and any sub-loadouts become top-level.
 [*]The Save and Load buttons each offer a choice: one loadout, or all of them. Save every loadout in the list to a single file, and load a whole file of loadouts back in, with each sub-loadout reconnected to its parent. Loading never overwrites: a loadout whose name is taken is renamed, as Combat Extended already does.
 [*]When adding items, the ones your colony has are listed first, then everything else, still greyed out. Ammo that fits the weapons in the loadout, including ones it inherits, goes above both. Each group stays in alphabetical order.
+[*]"Any melee weapon" joins Combat Extended's generic items, so hunters can carry a sidearm without you picking each one. A colonist takes the nearest melee weapon they can use, and keeps one they already have.
 [*]Each item in the loadout shows how many your colony has on the map, in storage or carried by colonists, in red when there aren't enough for one colonist.
 [*]The Compare button checks a loadout fits a colonist. Pick one and the Mass and Bulk bars measure against their carrying capacity, less what their worn apparel weighs and takes up, instead of the median colonist's. The menu shows whether the loadout fits each colonist, too heavy or too bulky, with the colonists using it listed first.
 [*]With UI Rethemed - Core, the colors for a loadout that doesn't fit and for an item the colony is short of can be changed in its theme settings.
@@ -21,7 +22,7 @@ Combat Extended's loadout system is powerful, but managing it means picking from
 [/list]
 
 [h2]Compatibility[/h2]
-Needs Combat Extended. Safe to add to an existing save, and safe to remove: your loadouts belong to Combat Extended and are unchanged, and the original window comes back.
+Needs Combat Extended. Safe to add to an existing save, and safe to remove: your loadouts belong to Combat Extended, and the original window comes back. Loadouts that use "Any melee weapon" lose that entry, with a one-time error in the log.
 Another mod that replaces Combat Extended's Manage loadouts window would clash with this one.
 
 [h2]Credits[/h2]

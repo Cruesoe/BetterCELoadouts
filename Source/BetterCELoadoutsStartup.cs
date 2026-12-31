@@ -17,6 +17,11 @@ namespace BetterCELoadouts
                 return;
             }
 
+            if (!MeleeGeneric.TryRegister())
+            {
+                Log.Warning("[Better CE Loadouts] Combat Extended's generic loadout items have changed; \"Any melee weapon\" isn't available.");
+            }
+
             Harmony harmony = new("cruesoe.betterceloadouts");
             Type dialog = CeLoadouts.DialogType!;
             harmony.Patch(AccessTools.PropertyGetter(dialog, "InitialSize"), postfix: Method(typeof(Patch_Dialog_ManageLoadouts), nameof(Patch_Dialog_ManageLoadouts.InitialSizePostfix)));
